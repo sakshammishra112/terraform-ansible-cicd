@@ -1,0 +1,70 @@
+---
+- name: Clone application repository
+  ansible.builtin.git:
+    repo: "{{ app_repo_url }}"
+    dest: "{{ app_clone_path }}"
+    version: "{{ app_repo_version }}"
+    force: true
+  become: true
+  become_user: "{{ app_user }}"
+  register: app_git
+  notify: Restart Node.js application
+
+- name: Install production dependencies
+  ansible.builtin.command:
+    cmd: npm ci --omit=dev
+    chdir: "{{ app_working_directory }}"
+  become: true
+  become_user: "{{ app_user }}"
+  when: app_git.changed
+
+- name: Configure Node.js systemd service
+  ansible.builtin.template:
+    src: node-app.service.j2
+    dest: /etc/systemd/system/node-app.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart Node.js application
+
+- name: Configure Nginx site
+  ansible.builtin.template:
+    src: nginx-site.conf.j2
+    dest: /etc/nginx/sites-available/node-app
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart Nginx
+
+- name: Enable Node.js Nginx site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/node-app
+    dest: /etc/nginx/sites-enabled/node-app
+    state: link
+  notify: Restart Nginx
+
+- name: Disable default Nginx site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Restart Nginx
+
+- name: Validate Nginx configuration
+  ansible.builtin.command:
+    cmd: nginx -t
+  changed_when: false
+
+- name: Ensure Node.js application is enabled and running
+  ansible.builtin.systemd_service:
+    name: node-app
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Ensure Nginx is enabled and running
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true

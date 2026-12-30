@@ -1,0 +1,108 @@
+name: Build, Test and Deploy Node.js Application
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "22"
+
+jobs:
+  # ----------------------------------------------------------------
+  # Build: install dependencies, produce the artifact later stages use
+  # ----------------------------------------------------------------
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-build
+          path: app/
+          include-hidden-files: true
+
+  # ----------------------------------------------------------------
+  # Test: run the application's test suite against the build artifact
+  # ----------------------------------------------------------------
+  test:
+    name: Test
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: app-build
+          path: app
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Run tests
+        working-directory: app
+        run: npm test
+
+  # ----------------------------------------------------------------
+  # Deploy: only runs once build and test succeed. Executes on the
+  # self-hosted runner living in the Azure VNet, which already has
+  # Ansible, Git and the deployment SSH key installed, so this job
+  # does not need to install anything.
+  # ----------------------------------------------------------------
+  deploy:
+    name: Deploy using Ansible
+    needs: test
+    runs-on: self-hosted
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate Ansible inventory
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+        run: |
+          printf '[webservers]\n' > ansible/inventory.ini
+          printf 'azure-vm ansible_host=%s\n' "$VM_HOST" >> ansible/inventory.ini
+
+          printf '\n[webservers:vars]\n' >> ansible/inventory.ini
+          printf 'ansible_user=saksham\n' >> ansible/inventory.ini
+          printf 'ansible_ssh_private_key_file=~/.ssh/jmonkey_vm1.pem\n' >> ansible/inventory.ini
+          printf 'ansible_python_interpreter=/usr/bin/python3\n' >> ansible/inventory.ini
+
+      - name: Test VM connectivity
+        working-directory: ansible
+        run: ansible webservers -m ping
+
+      - name: Deploy application
+        working-directory: ansible
+        run: ansible-playbook node_service.yml --tags app

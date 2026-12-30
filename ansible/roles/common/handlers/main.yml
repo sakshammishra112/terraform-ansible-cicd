@@ -1,0 +1,4 @@
+---
+# No handlers needed yet for the common role.
+# Handlers will be added in Phase 4 (e.g. "Reload Nginx") when the app role
+# starts templating Nginx configuration.

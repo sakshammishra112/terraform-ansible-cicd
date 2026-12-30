@@ -1,0 +1,10 @@
+---
+nodejs_major_version: "22"
+
+app_user: nodeapp
+
+app_group: nodeapp
+
+app_directory: /opt/node-app
+
+app_working_directory: /opt/node-app/app

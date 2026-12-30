@@ -1,3 +1,7 @@
 node_modules/
 .env
 *.log
+
+# Real IP/SSH-key path used for manual deploys — the CI workflow
+# generates its own inventory.ini at deploy time.
+ansible/inventory.ini

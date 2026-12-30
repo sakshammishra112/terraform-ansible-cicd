@@ -1,0 +1,105 @@
+---
+# ----------------------------------
+# 1. Update apt package metadata
+# ----------------------------------
+
+- name: Update apt package cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+# ----------------------------------
+# 2. Install common utilities
+# ----------------------------------
+
+- name: Install required system packages
+  ansible.builtin.apt:
+    name:
+      - curl
+      - git
+      - unzip
+      - ca-certificates
+      - gnupg
+      - acl
+    state: present
+
+# ----------------------------------
+# 3. Configure NodeSource repository
+# ----------------------------------
+
+- name: Configure NodeSource repository
+  ansible.builtin.shell: |
+    curl -fsSL https://deb.nodesource.com/setup_{{ nodejs_major_version }}.x | bash -
+  args:
+    creates: /etc/apt/sources.list.d/nodesource.sources
+
+# ----------------------------------
+# 4. Update apt after repository setup
+# ----------------------------------
+
+- name: Update apt cache after adding NodeSource
+  ansible.builtin.apt:
+    update_cache: true
+
+# ----------------------------------
+# 5. Install Node.js and npm
+# ----------------------------------
+
+- name: Install Node.js
+  ansible.builtin.apt:
+    name: nodejs
+    state: present
+
+# ----------------------------------
+# 6. Install Nginx
+# ----------------------------------
+
+- name: Install Nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+
+# ----------------------------------
+# 7. Create application group and user
+# ----------------------------------
+
+- name: Create application group
+  ansible.builtin.group:
+    name: "{{ app_group }}"
+    system: true
+    state: present
+
+- name: Create application user
+  ansible.builtin.user:
+    name: "{{ app_user }}"
+    group: "{{ app_group }}"
+    create_home: true
+    home: "/var/lib/{{ app_user }}"
+    shell: /usr/sbin/nologin
+    system: true
+    state: present
+
+# ----------------------------------
+# 8. Create application directory
+# ----------------------------------
+
+- name: Create application directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ app_user }}"
+    group: "{{ app_group }}"
+    mode: "0755"
+  loop:
+    - "{{ app_directory }}"
+    - "{{ app_working_directory }}"
+
+# ----------------------------------
+# 9. Start and enable Nginx
+# ----------------------------------
+
+- name: Ensure Nginx is enabled and running
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true

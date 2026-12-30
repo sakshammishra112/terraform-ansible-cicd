@@ -1,0 +1,16 @@
+[Unit]
+Description=Node.js Hello World Application
+After=network.target
+
+[Service]
+Type=simple
+User={{ app_user }}
+Group={{ app_group }}
+WorkingDirectory={{ app_working_directory }}
+ExecStart=/usr/bin/node {{ app_working_directory }}/server.js
+Restart=always
+RestartSec=5
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target

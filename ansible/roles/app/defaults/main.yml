@@ -1,0 +1,13 @@
+---
+app_repo_url: "https://github.com/sakshammishra112/terraform-ansible-cicd.git"
+app_repo_version: "main"
+
+app_user: nodeapp
+app_group: nodeapp
+
+app_directory: /opt/node-app
+app_clone_path: "{{ app_directory }}/source"
+app_working_directory: "{{ app_clone_path }}/app"
+
+app_port: 3000
+app_host: 127.0.0.1
